@@ -159,27 +159,32 @@ function accountAgeYears(createdAt) {
 }
 
 /* ---------------------------------------------------------------------- */
-/* SVG rendering — GitHub Dark (Primer) palette                           */
+/* SVG rendering — transparent background, dual-mode static palette       */
 /* ---------------------------------------------------------------------- */
 
 const THEME = {
-  canvas: "#0d1117",      // canvas.default
-  canvasSubtle: "#161b22", // canvas.subtle
-  border: "#30363d",       // border.default
-  fg: "#c9d1d9",            // fg.default
-  fgMuted: "#8b949e",       // fg.muted
-  fgSubtle: "#6e7681",      // fg.subtle
-  blue: "#58a6ff",          // accent.fg
-  green: "#3fb950",         // success.fg
-  yellow: "#d29922",        // attention.fg
-  orange: "#db6d28",        // severe.fg
-  red: "#f85149",           // danger.fg
-  purple: "#a371f7",        // done.fg
-  pink: "#db61a2",          // sponsors.fg
+  canvasSubtle: "rgba(139, 148, 158, 0.18)", // subtle track on light & dark
+  border: "rgba(139, 148, 158, 0.35)",       // subtle divider on light & dark
+  fg: "#737b84",                             // fg.default (legible on light & dark)
+  fgMuted: "#7d8590",                        // fg.muted
+  fgSubtle: "#6e7681",                       // fg.subtle
+  blue: "#2f81f7",                           // accent.fg
+  green: "#2ea043",                          // success.fg
+  yellow: "#bf8700",                         // attention.fg
+  orange: "#db6d28",                         // severe.fg
+  red: "#f85149",                            // danger.fg
+  purple: "#a371f7",                         // done.fg
+  pink: "#db61a2",                           // sponsors.fg
 };
 
-// GitHub's actual contribution-square scale (dark mode)
-const HEATMAP_SCALE = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"];
+// Contribution-square scale using neutral/green opacity so contrast scales on both light & dark
+const HEATMAP_SCALE = [
+  "rgba(139, 148, 158, 0.18)",
+  "rgba(46, 160, 67, 0.30)",
+  "rgba(46, 160, 67, 0.52)",
+  "rgba(46, 160, 67, 0.76)",
+  "#2ea043",
+];
 
 function escapeXml(s) {
   return String(s).replace(/[<>&"']/g, (c) => ({
@@ -327,7 +332,6 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     </linearGradient>
   </defs>
   <g clip-path="url(#rounded)">
-    <rect width="${W}" height="${H}" fill="${THEME.canvas}"/>
     <rect width="${W}" height="6" fill="url(#headerGrad)"/>
     <text x="40" y="55" fill="${THEME.fg}" font-size="26" font-weight="700" font-family="'Segoe UI', sans-serif">${escapeXml(profile.name || profile.login)}</text>
     <text x="40" y="80" fill="${THEME.fgSubtle}" font-size="14" font-family="'Segoe UI', sans-serif">@${escapeXml(profile.login)} · on GitHub since ${new Date(profile.createdAt).getFullYear()}</text>
