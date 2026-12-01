@@ -260,7 +260,9 @@ function renderRepoChart(repos, x, y, width) {
 
 function renderCard({ profile, streaks, languages, repoStats, weeks }) {
   const W = 900;
-  const H = 900;
+  const repoY = 800;
+  const repoBottom = repoStats.top.length > 0 ? repoY + repoStats.top.length * 26 : 770;
+  const H = Math.max(900, repoBottom + 36);
   const accent = [THEME.purple, THEME.blue, THEME.green, THEME.yellow, THEME.orange, THEME.pink];
   const cc = profile.contributionsCollection;
 
@@ -319,7 +321,7 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     .join("");
 
   const heatmap = renderHeatmap(weeks, 40, 660);
-  const repoChart = renderRepoChart(repoStats.top, 40, 800, barW);
+  const repoChart = renderRepoChart(repoStats.top, 40, repoY, barW);
 
   const generated = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
@@ -347,7 +349,7 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     ${heatmap}
     ${repoChart}
 
-    <text x="${W - 40}" y="${H - 18}" fill="${THEME.fgSubtle}" font-size="11" text-anchor="end" font-family="'Segoe UI', sans-serif">generated ${generated}</text>
+    <text x="${W - 18}" y="${H - 12}" fill="${THEME.fgSubtle}" font-size="11" text-anchor="end" font-family="'Segoe UI', sans-serif">generated ${generated}</text>
   </g>
 </svg>`;
 }
