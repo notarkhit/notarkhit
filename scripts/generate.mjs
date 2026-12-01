@@ -90,6 +90,38 @@ async function fetchProfile() {
   return data.user;
 }
 
+async function fetchYearlyContributions(login, createdAt) {
+  const startYear = new Date(createdAt).getUTCFullYear();
+  const endYear = new Date().getUTCFullYear();
+  const years = [];
+  for (let y = startYear; y <= endYear; y++) {
+    years.push(y);
+  }
+
+  const fields = years
+    .map(
+      (y) => `
+      y${y}: contributionsCollection(from: "${y}-01-01T00:00:00Z", to: "${y}-12-31T23:59:59Z") {
+        contributionCalendar { totalContributions }
+      }`
+    )
+    .join("\n");
+
+  const query = `
+    query($login: String!) {
+      user(login: $login) {
+        ${fields}
+      }
+    }
+  `;
+
+  const data = await gql(query, { login });
+  return years.map((y) => ({
+    year: y,
+    count: data.user[`y${y}`]?.contributionCalendar?.totalContributions ?? 0,
+  }));
+}
+
 /* ---------------------------------------------------------------------- */
 /* Derived stats                                                          */
 /* ---------------------------------------------------------------------- */
@@ -233,6 +265,73 @@ function renderHeatmap(weeks, x, y) {
   `;
 }
 
+function niceUpperBound(max) {
+  if (max <= 0) return 10;
+  const pow = Math.pow(10, Math.floor(Math.log10(max)));
+  const step = pow / 2;
+  return Math.ceil(max / step) * step;
+}
+
+function renderYearlyContributions(yearly, x, y, width) {
+  if (!yearly || yearly.length === 0) return "";
+
+  const padLeft = 44;
+  const padRight = 24;
+  const plotX = x + padLeft;
+  const plotW = width - padLeft - padRight;
+  const plotH = 110;
+
+  const rawMax = Math.max(...yearly.map((d) => d.count), 0);
+  const yMax = niceUpperBound(rawMax);
+
+  const gridLines = [0, 0.5, 1]
+    .map((t) => {
+      const gy = y + plotH - t * plotH;
+      const label = Math.round(t * yMax);
+      const dash = t === 0 ? "" : ' stroke-dasharray="3 3"';
+      return `
+        <line x1="${plotX}" y1="${gy.toFixed(1)}" x2="${plotX + plotW}" y2="${gy.toFixed(1)}" stroke="${THEME.border}" stroke-width="1"${dash}/>
+        <text x="${plotX - 8}" y="${(gy + 3).toFixed(1)}" fill="${THEME.fgSubtle}" font-size="10" text-anchor="end" font-family="'Segoe UI', sans-serif">${label}</text>
+      `;
+    })
+    .join("");
+
+  const points = yearly.map((d, i) => {
+    const px = yearly.length === 1
+      ? plotX + plotW / 2
+      : plotX + (i / (yearly.length - 1)) * plotW;
+    const py = y + plotH - (d.count / yMax) * plotH;
+    return { ...d, px, py };
+  });
+
+  const linePoints = points.map((p) => `${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(" ");
+  const areaPoints = points.length > 1
+    ? `${points[0].px.toFixed(1)},${(y + plotH).toFixed(1)} ${linePoints} ${points[points.length - 1].px.toFixed(1)},${(y + plotH).toFixed(1)}`
+    : "";
+
+  const markers = points
+    .map(
+      (p) => `
+        <circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="4" fill="${THEME.green}"><title>${p.year}: ${p.count} contributions</title></circle>
+        <text x="${p.px.toFixed(1)}" y="${(p.py - 10).toFixed(1)}" fill="${THEME.fg}" font-size="11" font-weight="600" text-anchor="middle" font-family="'Segoe UI', sans-serif">${p.count}</text>
+        <text x="${p.px.toFixed(1)}" y="${y + plotH + 18}" fill="${THEME.fgMuted}" font-size="11" text-anchor="middle" font-family="'Segoe UI', sans-serif">${p.year}</text>
+      `
+    )
+    .join("");
+
+  const titleRange = yearly.length === 1
+    ? `${yearly[0].year}`
+    : `${yearly[0].year}–${yearly[yearly.length - 1].year}`;
+
+  return `
+    <text x="${x}" y="${y - 24}" fill="${THEME.fgMuted}" font-size="13" font-weight="600" font-family="'Segoe UI', sans-serif" letter-spacing="1">YEARLY CONTRIBUTIONS (${titleRange})</text>
+    ${gridLines}
+    ${areaPoints ? `<polygon points="${areaPoints}" fill="url(#contribAreaGrad)"/>` : ""}
+    ${points.length > 1 ? `<polyline points="${linePoints}" fill="none" stroke="${THEME.green}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+    ${markers}
+  `;
+}
+
 function renderRepoChart(repos, x, y, width) {
   if (repos.length === 0) return "";
   const maxStars = Math.max(...repos.map((r) => r.stargazerCount), 1);
@@ -258,10 +357,11 @@ function renderRepoChart(repos, x, y, width) {
   `;
 }
 
-function renderCard({ profile, streaks, languages, repoStats, weeks }) {
+function renderCard({ profile, streaks, languages, repoStats, weeks, yearly }) {
   const W = 900;
-  const repoY = 800;
-  const repoBottom = repoStats.top.length > 0 ? repoY + repoStats.top.length * 26 : 770;
+  const yearlyY = 825;
+  const repoY = 1005;
+  const repoBottom = repoStats.top.length > 0 ? repoY + repoStats.top.length * 26 : yearlyY + 140;
   const H = Math.max(900, repoBottom + 36);
   const accent = [THEME.purple, THEME.blue, THEME.green, THEME.yellow, THEME.orange, THEME.pink];
   const cc = profile.contributionsCollection;
@@ -321,6 +421,7 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     .join("");
 
   const heatmap = renderHeatmap(weeks, 40, 660);
+  const yearlyChart = renderYearlyContributions(yearly, 40, yearlyY, barW);
   const repoChart = renderRepoChart(repoStats.top, 40, repoY, barW);
 
   const generated = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
@@ -331,6 +432,10 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     <linearGradient id="headerGrad" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="${THEME.purple}"/>
       <stop offset="100%" stop-color="${THEME.blue}"/>
+    </linearGradient>
+    <linearGradient id="contribAreaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${THEME.green}" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="${THEME.green}" stop-opacity="0.02"/>
     </linearGradient>
   </defs>
   <g clip-path="url(#rounded)">
@@ -347,6 +452,7 @@ function renderCard({ profile, streaks, languages, repoStats, weeks }) {
     ${langLegend}
 
     ${heatmap}
+    ${yearlyChart}
     ${repoChart}
 
     <text x="${W - 18}" y="${H - 12}" fill="${THEME.fgSubtle}" font-size="11" text-anchor="end" font-family="'Segoe UI', sans-serif">generated ${generated}</text>
@@ -366,8 +472,9 @@ async function main() {
   const streaks = computeStreaks(weeks);
   const languages = computeLanguages(repos);
   const repoStats = computeRepoStats(repos);
+  const yearly = await fetchYearlyContributions(LOGIN, profile.createdAt);
 
-  const svg = renderCard({ profile, streaks, languages, repoStats, weeks });
+  const svg = renderCard({ profile, streaks, languages, repoStats, weeks, yearly });
 
   await fs.mkdir("assets", { recursive: true });
   await fs.writeFile("assets/stats.svg", svg, "utf8");
